@@ -18,6 +18,26 @@ ARANY-START ::= "NETLOCK-ARANY"
 BEGIN       ::= "-----BEGIN"
 END         ::= "-----END"
 
+// The names of the roots that are installed by 'install-common-trusted-roots'.
+COMMON-ROOTS ::= [
+  "DIGICERT-GLOBAL-ROOT-G2",
+  "DIGICERT-GLOBAL-ROOT-G3",
+  "GLOBALSIGN-ROOT-CA-R3",
+  "GLOBALSIGN-ROOT-CA-R6",
+  "GLOBALSIGN-ECC-ROOT-CA-R4",
+  "GLOBALSIGN-ECC-ROOT-CA-R5",
+  "GTS-ROOT-R1",
+  "GTS-ROOT-R3",
+  "GTS-ROOT-R4",
+  "COMODO-RSA-CERTIFICATION-AUTHORITY",
+  "USERTRUST-ECC-CERTIFICATION-AUTHORITY",
+  "USERTRUST-RSA-CERTIFICATION-AUTHORITY",
+  "ISRG-ROOT-X1",
+  "STARFIELD-ROOT-CERTIFICATE-AUTHORITY-G2",
+  "STARFIELD-SERVICES-ROOT-CERTIFICATE-AUTHORITY-G2",
+  "GO-DADDY-ROOT-CERTIFICATE-AUTHORITY-G2",
+]
+
 class Cert:
   mixed-case-name /string
   name/string  // Toit-ified const name.
@@ -27,8 +47,18 @@ class Cert:
   is-deprecated/bool
   expiry/string?
   subject/string?
+  fingerprint_/int? := null
 
   constructor .mixed-case-name .name .sha-fingerprint .data --.expiry=null --.subject=null --.comment=null --.is-deprecated=false:
+
+  /** The fingerprint that identifies the certificate in the TLS library. */
+  fingerprint -> int:
+    if not fingerprint_: fingerprint_ = tls.add-global-root-certificate_ data
+    return fingerprint_
+
+  /** The code that installs the certificate without creating the global object. */
+  install-code -> string:
+    return "install_ 0x$(%x fingerprint) $(name)-BYTES_"
 
   print-on-stdout -> none:
     print """
@@ -45,15 +75,14 @@ class Cert:
       print "Expiry: $expiry"
     if subject != null:
       print "Subject: $subject"
-    hash := tls.add-global-root-certificate_ data
 
     print "*/"
     if is-deprecated:
       print """
           $name ::= $(name)_
-          $(name)_ ::= tls.RootCertificate --fingerprint=0x$(%x hash) $(name)-BYTES_"""
+          $(name)_ ::= tls.RootCertificate --fingerprint=0x$(%x fingerprint) $(name)-BYTES_"""
     else:
-      print "$name ::= tls.RootCertificate --fingerprint=0x$(%x hash) $(name)-BYTES_"
+      print "$name ::= tls.RootCertificate --fingerprint=0x$(%x fingerprint) $(name)-BYTES_"
     print ""
     print "$(name)-BYTES_ ::= #["
     i := 0
@@ -216,6 +245,15 @@ main args/List:
       else:
         out-list.add cert.name
 
+  installable := []
+  names.do: | mixed-case-name |
+    cert/Cert := all-certs[mixed-case-name]
+    if not cert.name.contains "TUNTRUST": installable.add cert
+
+  by-name := {:}
+  all-certs.do --values: | cert/Cert | by-name[cert.name] = cert
+  common := COMMON-ROOTS.map: by-name[it]
+
   print ""
   print """
       /**
@@ -252,40 +290,33 @@ main args/List:
       /**
       Installs all certificate roots on this process so that they are used
         for any TLS connections that do not have explicit root certificates.
-      This adds about 180k to the program size.
+      This adds about 150k to the program size.
+
+      The TunTrust cert is not installed. See \$ALL.
       */
       install-all-trusted-roots -> none:
-        $((names.map: | mixed-case-name |
-            cert/Cert := all-certs[mixed-case-name]
-            hash := tls.add-global-root-certificate_ cert.data
-            "$(cert.name).install").join "\n  ")
+        $((installable.map: it.install-code).join "\n  ")
 
       /**
       Common certificate roots.
       */
       COMMON-TRUSTED-ROOTS ::= [
-        DIGICERT-GLOBAL-ROOT-G2,
-        DIGICERT-GLOBAL-ROOT-G3,
-        GLOBALSIGN-ROOT-CA-R3,
-        GLOBALSIGN-ROOT-CA-R6,
-        GLOBALSIGN-ECC-ROOT-CA-R4,
-        GLOBALSIGN-ECC-ROOT-CA-R5,
-        GTS-ROOT-R1,
-        GTS-ROOT-R3,
-        GTS-ROOT-R4,
-        COMODO-RSA-CERTIFICATION-AUTHORITY,
-        USERTRUST-ECC-CERTIFICATION-AUTHORITY,
-        USERTRUST-RSA-CERTIFICATION-AUTHORITY,
-        ISRG-ROOT-X1,
-        STARFIELD-ROOT-CERTIFICATE-AUTHORITY-G2,
-        STARFIELD-SERVICES-ROOT-CERTIFICATE-AUTHORITY-G2,
-        GO-DADDY-ROOT-CERTIFICATE-AUTHORITY-G2,
+        $(COMMON-ROOTS.join ",\n  "),
       ]
 
       /**
       Installs common certificate roots on this process so that they are used
         for any TLS connections that do not have explicit root certificates.
-      This adds about 14k to the program size.
+      This adds about 20k to the program size.
       */
       install-common-trusted-roots -> none:
-        COMMON-TRUSTED-ROOTS.do: it.install"""
+        $((common.map: it.install-code).join "\n  ")
+
+      /**
+      Installs the root certificate with the given \$fingerprint and \$raw bytes.
+
+      Doesn't use the global \$tls.RootCertificate objects of this library, as
+        these stay in memory once they have been used.
+      */
+      install_ fingerprint/int raw/ByteArray -> none:
+        (tls.RootCertificate --fingerprint=fingerprint raw).install"""
