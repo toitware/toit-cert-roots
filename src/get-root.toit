@@ -21,16 +21,23 @@ Due to memory limitations it is not normally possible to add
   root for a second attempt.
 */
 get-root-from-exception exception/string -> tls.RootCertificate?:
-  INTRO ::= "Site relies on unknown root certificate: '"
-  if not exception.starts-with INTRO: return null
+  INTROS ::= [
+    "Unknown root certificate: '",
+    // Used by older SDKs.
+    "Site relies on unknown root certificate: '",
+  ]
+  if not (INTROS.any: exception.starts-with it): return null
   cn-index := exception.index-of "CN="
   if cn-index == -1: return null
-  cn-index += 3
-  cn-end-index := exception[cn-index..].index-of ","
-  if cn-end-index == -1:
-    cn-end-index = exception[cn-index..].index-of "'"
+  issuer-rest := exception[cn-index + 3..]
+  // The common name ends at the next field, or at the end of the issuer. The
+  // message might continue after that.
+  cn-end-index := issuer-rest.index-of "'"
+  comma-index := issuer-rest.index-of ","
+  if comma-index != -1 and (cn-end-index == -1 or comma-index < cn-end-index):
+    cn-end-index = comma-index
   if cn-end-index == -1: return null
-  common-name := exception[cn-index..][..cn-end-index]
+  common-name := issuer-rest[..cn-end-index]
   cert := MAP.get common-name
   if cert == null: return null
   print "Found cert $common-name"
