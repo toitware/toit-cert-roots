@@ -8682,6 +8682,8 @@ ALL ::= [
 Installs all certificate roots on this process so that they are used
   for any TLS connections that do not have explicit root certificates.
 This adds about 180k to the program size.
+
+The TunTrust cert is not installed. See $ALL.
 */
 install-all-trusted-roots -> none:
   AC-RAIZ-FNMT-RCM.install
@@ -8791,7 +8793,6 @@ install-all-trusted-roots -> none:
   TRUSTASIA-GLOBAL-ROOT-CA-G4.install
   TRUSTASIA-TLS-ECC-ROOT-CA.install
   TRUSTASIA-TLS-RSA-ROOT-CA.install
-  TUNTRUST-ROOT-CA.install
   UCA-EXTENDED-VALIDATION-ROOT.install
   UCA-GLOBAL-G2-ROOT.install
   USERTRUST-ECC-CERTIFICATION-AUTHORITY.install
