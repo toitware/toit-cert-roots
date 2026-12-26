@@ -14,6 +14,7 @@ LABEL       ::= "# Label: \""
 EXPIRY      ::= "# Expiry: "
 SUBJECT     ::= "# Subject: "
 FINGERPRINT ::= "# SHA256 Fingerprint: "
+SERVER-DISTRUST-AFTER ::= "# Server Distrust After: "
 ARANY-START ::= "NETLOCK-ARANY"
 BEGIN       ::= "-----BEGIN"
 END         ::= "-----END"
@@ -27,8 +28,11 @@ class Cert:
   is-deprecated/bool
   expiry/string?
   subject/string?
+  server-distrust-after/string?
 
-  constructor .mixed-case-name .name .sha-fingerprint .data --.expiry=null --.subject=null --.comment=null --.is-deprecated=false:
+  constructor .mixed-case-name .name .sha-fingerprint .data
+      --.expiry=null --.subject=null --.comment=null --.is-deprecated=false
+      --.server-distrust-after=null:
 
   print-on-stdout -> none:
     print """
@@ -45,6 +49,9 @@ class Cert:
       print "Expiry: $expiry"
     if subject != null:
       print "Subject: $subject"
+    if server-distrust-after:
+      print "Mozilla TLS issuance cutoff: $server-distrust-after."
+      print "Use this root with a verifier that enforces the cutoff."
     hash := tls.add-global-root-certificate_ data
 
     print "*/"
@@ -96,6 +103,7 @@ main args/List:
   name := null
   expiry := null
   subject := null
+  server-distrust-after := null
   fingerprint := null
   mixed-case-name := null
   all-certs := {:}  // Mapping from name in the input to Cert object.
@@ -177,6 +185,8 @@ main args/List:
       expiry = line[EXPIRY.size..EXPIRY.size + 10]
     if line.starts-with SUBJECT:
       subject = line[SUBJECT.size..]
+    if line.starts-with SERVER-DISTRUST-AFTER:
+      server-distrust-after = line[SERVER-DISTRUST-AFTER.size..]
     if line.starts-with BEGIN:
       in-cert-data = true
     else if line.starts-with END:
@@ -189,9 +199,11 @@ main args/List:
               data
               --expiry=expiry
               --subject=subject
+              --server-distrust-after=server-distrust-after
       fingerprint = null
       in-cert-data = false
       expiry = null
+      server-distrust-after = null
       cert-code = []
     else if in-cert-data:
       cert-code.add line
@@ -201,25 +213,23 @@ main args/List:
     cert/Cert := all-certs[mixed-case-name]
     cert.print-on-stdout
 
-  out-map := {:}
-  names.do: | mixed-case-name |
+  // The SDK installs each root without an issuance cutoff.
+  installable-names := names.filter: | mixed-case-name |
     cert/Cert := all-certs[mixed-case-name]
-    if not cert.name.contains "TUNTRUST":
-      out-map[mixed-case-name] = cert.name
+    cert.server-distrust-after == null
 
+  out-map := {:}
   out-list := []
-  names.do: | mixed-case-name |
+  installable-names.do: | mixed-case-name |
     cert/Cert := all-certs[mixed-case-name]
-    if not cert.name.contains "TUNTRUST":
-      if cert.is-deprecated:
-        out-list.add "$(cert.name)_"
-      else:
-        out-list.add cert.name
+    if cert.name.contains "TUNTRUST": continue.do
+    out-map[mixed-case-name] = cert.name
+    out-list.add (cert.is-deprecated ? "$(cert.name)_" : cert.name)
 
   print ""
   print """
       /**
-      A map from certificate name to \$tls.RootCertificate objects.
+      A map from certificate name to \$tls.RootCertificate objects in \$ALL.
       The certificates can be installed as globally trusted
         roots using their \$tls.RootCertificate.install method.
       The certificates can also be used for the --root-certificates
@@ -228,7 +238,7 @@ main args/List:
       MAP ::= $(to-json-map-string out-map)
 
       /**
-      All the trusted roots in the collection.  If you are running
+      All the roots available for general-purpose TLS use. If you are running
         on a non-embedded platform with plenty of memory you can just
         use them all.
 
@@ -237,6 +247,9 @@ main args/List:
         currently we do not support this restriction in our TLS code,
         therefore it is currently omitted here, and in \$MAP, but is
         available on an opt-in basis.
+
+      Roots with an NSS TLS issuance cutoff are available as individual constants.
+        Use those roots with a verifier that enforces the cutoff.
 
       # Examples
       Explicitly pass the root certificates to a TLS socket.
@@ -250,19 +263,17 @@ main args/List:
       ALL ::= $(to-json-list-string out-list)
 
       /**
-      Installs all certificate roots on this process so that they are used
-        for any TLS connections that do not have explicit root certificates.
+      Installs the certificate roots without an NSS TLS issuance cutoff on this process.
+        TLS connections use them when they have no explicit root certificates.
       This adds about 180k to the program size.
       */
       install-all-trusted-roots -> none:
-        $((names.map: | mixed-case-name |
+        $((installable-names.map: | mixed-case-name |
             cert/Cert := all-certs[mixed-case-name]
             hash := tls.add-global-root-certificate_ cert.data
             "$(cert.name).install").join "\n  ")
-
-      /**
-      Common certificate roots.
-      */
+      """
+  common-source := """
       COMMON-TRUSTED-ROOTS ::= [
         DIGICERT-GLOBAL-ROOT-G2,
         DIGICERT-GLOBAL-ROOT-G3,
@@ -281,6 +292,18 @@ main args/List:
         STARFIELD-SERVICES-ROOT-CERTIFICATE-AUTHORITY-G2,
         GO-DADDY-ROOT-CERTIFICATE-AUTHORITY-G2,
       ]
+      """.trim
+  common-source.split "\n": | line |
+    if not line.ends-with ",": continue.split
+    common-name := line[..line.size - 1].trim
+    if not out-map.values.contains common-name:
+      throw "Common root '$common-name' is missing or restricted in the Mozilla store"
+
+  print """
+      /**
+      Common certificate roots.
+      */
+      $common-source
 
       /**
       Installs common certificate roots on this process so that they are used

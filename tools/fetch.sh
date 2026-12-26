@@ -12,11 +12,16 @@ if [ ! -f fetch.sh ]; then
   exit 1
 fi
 
-rm -rf extract-nss-root-certs
-git clone https://github.com/agl/extract-nss-root-certs.git
-(cd extract-nss-root-certs && patch -p1) < extract.diff
+scratch=$(mktemp -d ./.nss-refresh.XXXXXX)
+trap 'rm -rf "$scratch"' EXIT
 
-curl -fL https://raw.githubusercontent.com/nss-dev/nss/master/lib/ckfw/builtins/certdata.txt -o certdata.txt
-go run extract-nss-root-certs/convert_mozilla_certdata.go > certdata.new
+git clone https://github.com/agl/extract-nss-root-certs.git "$scratch/extract-nss-root-certs"
+(cd "$scratch/extract-nss-root-certs" && patch -p1) < extract.diff
 
-toit run -- to_toit_source.toit certdata.new > ../src/certificate-roots.toit
+curl -fL https://raw.githubusercontent.com/mozilla/nss/master/lib/ckfw/builtins/certdata.txt -o "$scratch/certdata.txt"
+go run "$scratch/extract-nss-root-certs/convert_mozilla_certdata.go" "$scratch/certdata.txt" > "$scratch/certdata.new"
+toit run -- to_toit_source.toit "$scratch/certdata.new" > "$scratch/certificate-roots.toit"
+
+mv "$scratch/certdata.txt" certdata.txt
+mv "$scratch/certdata.new" certdata.new
+mv "$scratch/certificate-roots.toit" ../src/certificate-roots.toit
