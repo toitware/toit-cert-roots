@@ -216,6 +216,11 @@ main args/List:
       else:
         out-list.add cert.name
 
+  installable := []
+  names.do: | mixed-case-name |
+    cert/Cert := all-certs[mixed-case-name]
+    if not cert.name.contains "TUNTRUST": installable.add cert.name
+
   print ""
   print """
       /**
@@ -253,12 +258,11 @@ main args/List:
       Installs all certificate roots on this process so that they are used
         for any TLS connections that do not have explicit root certificates.
       This adds about 180k to the program size.
+
+      The TunTrust cert is not installed. See \$ALL.
       */
       install-all-trusted-roots -> none:
-        $((names.map: | mixed-case-name |
-            cert/Cert := all-certs[mixed-case-name]
-            hash := tls.add-global-root-certificate_ cert.data
-            "$(cert.name).install").join "\n  ")
+        $((installable.map: "$(it).install").join "\n  ")
 
       /**
       Common certificate roots.
