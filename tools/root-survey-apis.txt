@@ -1,0 +1,74 @@
+# One hostname[:port] per line. Port 443 is the default.
+# Add project-specific services to a local copy and pass it with --apis.
+
+# AWS and AWS IoT Core control plane. Device data endpoints are account-specific.
+amazonaws.com
+s3.us-east-1.amazonaws.com
+sts.amazonaws.com
+dynamodb.us-east-1.amazonaws.com
+iot.us-east-1.amazonaws.com
+iot.us-east-1.api.aws
+
+# Google Cloud and Firebase.
+www.googleapis.com
+oauth2.googleapis.com
+storage.googleapis.com
+pubsub.googleapis.com
+firestore.googleapis.com
+firebaseinstallations.googleapis.com
+fcm.googleapis.com
+firebase.google.com
+
+# Azure.
+management.azure.com
+login.microsoftonline.com
+graph.microsoft.com
+apps.azureiotcentral.com
+global.azure-devices-provisioning.net
+
+# Developer services and CDNs.
+api.github.com
+raw.githubusercontent.com
+api.cloudflare.com
+cloudflare-dns.com
+dns.google
+api.stripe.com
+supabase.com
+api.supabase.com
+api.telegram.org
+discord.com
+slack.com
+hooks.slack.com
+
+# Public MQTT brokers and hosted IoT services.
+broker.hivemq.com:8883
+broker.emqx.io:8883
+test.mosquitto.org:8886
+api.thingspeak.com
+io.adafruit.com
+thingsboard.cloud
+demo.thingsboard.io
+
+# Weather, geospatial and energy data.
+api.openweathermap.org
+api.met.no
+opendata.dwd.de
+api.energidataservice.dk
+api.weather.gov
+api.open-meteo.com
+api.data.gov
+api.worldbank.org
+api.nasa.gov
+api.mapbox.com
+api.eia.gov
+api.carbonintensity.org.uk
+
+# Observability.
+cloud2.influxdata.com
+us-east-1-1.aws.cloud2.influxdata.com
+grafana.com
+grafana.net
+
+# Let's Encrypt validation endpoints.
+valid.x1.test-certs.letsencrypt.org
+valid.x2.test-certs.letsencrypt.org
